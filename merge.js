@@ -46,6 +46,9 @@ function mergeYear(B,L,R){
   o.checks=mergeBitsMap(B&&B.checks,L.checks,R.checks,new Set(o.habits.map(h=>h.id)));
   o.wchecks=mergeBitsMap(B&&B.wchecks,L.wchecks,R.wchecks,new Set(o.weekly.map(w=>w.id)));
   o.notes=L.notes.map((t,i)=>pick(B&&B.notes&&B.notes[i],t,R.notes[i],true));
+  // day notes {"MM-DD": text} merge day by day; an emptied note is simply missing
+  if(L.dnotes||R.dnotes){const bd=B?B.dnotes||{}:null,ld=L.dnotes||{},rd=R.dnotes||{};o.dnotes={};
+    for(const k of new Set([...Object.keys(ld),...Object.keys(rd)])){const v=pick(bd?bd[k]??"":null,ld[k]??"",rd[k]??"",true);if(v)o.dnotes[k]=v}}
   o.updatedAt=Math.max(L.updatedAt||0,R.updatedAt||0);
   return o}
 

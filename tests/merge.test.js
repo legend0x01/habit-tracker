@@ -75,6 +75,17 @@ test("mergeYear(): weekly habits and notes merge per month", () => {
   assert.equal(M.wchecks.w1, "10001");
 });
 
+test("mergeYear(): day notes merge day by day, and a cleared note stays cleared", () => {
+  const B = year({ dnotes: { "01-05": "old", "02-01": "gone" } });
+  const L = copy(B); L.dnotes["01-05"] = "edited here"; delete L.dnotes["02-01"];
+  const R = copy(B); R.dnotes["03-10"] = "added there";
+  const M = mergeYear(B, L, R);
+  assert.deepEqual(M.dnotes, { "01-05": "edited here", "03-10": "added there" });
+  const N = mergeYear(null, year({ dnotes: { "04-01": "hi" } }), year({ dnotes: { "04-01": "hello there" } }));
+  assert.equal(N.dnotes["04-01"], "hello there", "no history: keep the longer note");
+  assert.ok(!("dnotes" in mergeYear(year(), year(), year())), "years without day notes stay untouched");
+});
+
 test("mergeBits(): weekly counts merge week by week", () => {
   assert.equal(mergeBits("000", "200", "001"), "201", "count raised here, another week ticked there");
   assert.equal(mergeBits("300", "300", "100"), "100", "a lowered count on the other device survives");

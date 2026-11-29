@@ -190,6 +190,19 @@ td.c:hover .cb{transform:scale(1.18);opacity:1}
 .wtbl th{color:#fff;font-weight:700;padding:6px 4px;font-size:11px}
 .wtbl td{padding:5px 6px;text-align:center;border-bottom:1px solid var(--ln2)}
 .wtbl td:first-child{text-align:left;color:var(--mu);font-weight:600;white-space:nowrap}
+.ntabs{display:flex;justify-content:center;gap:2px;width:max-content;margin:0 auto 8px;background:var(--p2);border:1px solid var(--ln);border-radius:20px;padding:2px}
+.ntabs button{background:none;border:0;border-radius:16px;padding:3px 12px;font-size:11px;font-weight:600;color:var(--mu)}
+.ntabs button.on{background:var(--p);color:var(--hi);box-shadow:0 0 0 1px var(--ln)}
+.nnav{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.nnav .ib{font-size:20px;font-weight:700;width:34px;height:34px;border:1px solid var(--ln);border-radius:8px;line-height:1;flex:none}
+.nnav .ib:disabled{opacity:.25;cursor:default;background:none}
+.ndt{flex:1;text-align:center;font-weight:700;font-size:13px;color:var(--tx)}
+.ndt small{display:block;font-weight:500;font-size:10.5px;color:var(--mu);margin-top:1px}
+.ndots{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:8px}
+.ndot{width:14px;height:14px;padding:0;border:0;background:none;border-radius:50%;display:grid;place-items:center}
+.ndot::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--ln)}
+.ndot.has::after{background:var(--g)}
+.ndot.sel{box-shadow:0 0 0 1.5px var(--c)}
 textarea.notes{width:100%;min-height:220px;background:repeating-linear-gradient(var(--p) 0 27px,var(--ln) 27px 28px);border:0;border-radius:4px;resize:vertical;line-height:28px;padding:0 6px;font-size:12.5px;outline:none;color:var(--tx2)}
 
 .wgrid{display:grid;grid-template-columns:250px minmax(0,1fr) 200px;gap:10px;margin-top:10px}
@@ -555,6 +568,8 @@ function defaultView(){const n=now();return curY===n.y?(narrow()?"today":"m"+n.m
 function norm(Y){ // make sure a year object has every field
   Y.habits=Array.isArray(Y.habits)?Y.habits:[];Y.weekly=Array.isArray(Y.weekly)?Y.weekly:[];
   Y.checks=Y.checks||{};Y.wchecks=Y.wchecks||{};Y.notes=Array.isArray(Y.notes)?Y.notes:Array(12).fill("");
+  // day notes: {"MM-DD": text}, only days that have something written
+  Y.dnotes=isObj(Y.dnotes)?Object.fromEntries(Object.entries(Y.dnotes).filter(([k,v])=>/^\d{2}-\d{2}$/.test(k)&&typeof v==="string"&&v)):{};
   Y.cats=Array.isArray(Y.cats)?Y.cats.filter(c=>c&&typeof c.id==="string"):[];
   Y.cats.forEach((c,i)=>{c.name=String(c.name??"");if(!HEX.test(c.col))c.col=PAL[i%PAL.length]}); // colours go into style attributes: hex only
   const cids=new Set(Y.cats.map(c=>c.id));
@@ -741,6 +756,25 @@ function viewSetup(){
   <button class="btn" data-act="newyear" data-mode="empty">Start with a blank planner</button></div>`;
 }
 
+/* month page notes: one note per day (step through with ‹ ›, or tap a dot) and the month's own note */
+const dnKey=(m,d)=>`${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+function noteDay(y,m){const n=now();return nday&&nday.y===y&&nday.m===m?nday.d:y===n.y&&m===n.m?n.d:1}
+function notesPanel(y,m){
+  const Y=years[y],last=dim(y,m),tabs=`<div class="ntabs" role="tablist">${[["day","Day"],["month","Month"]].map(([v,l])=>
+    `<button type="button" role="tab" data-act="nmode" data-v="${v}" data-m="${m}" class="${nmode===v?"on":""}" aria-selected="${nmode===v}">${l}</button>`).join("")}</div>`;
+  if(nmode==="month")return`<div class="panel npanel"><div class="ph">Notes</div>${tabs}
+    <textarea class="notes" data-f="note" data-m="${m}" placeholder="Wins, reflections, plans for ${MONTHS[m]}…" aria-label="Notes for ${MONTHS[m]}">${esc(Y.notes[m]||"")}</textarea></div>`;
+  const d=noteDay(y,m),k=dnKey(m,d),dt=new Date(y,m,d),n=now(),ti=doy(n.y,n.m,n.d),i=doy(y,m,d);
+  const rel=y!==n.y?"":i===ti?"Today":i===ti-1?"Yesterday":i===ti+1?"Tomorrow":"";
+  const dots=Array.from({length:last},(_,j)=>j+1).map(j=>`<button type="button" class="ndot${Y.dnotes[dnKey(m,j)]?" has":""}${j===d?" sel":""}" data-act="ngo" data-m="${m}" data-day="${j}" aria-label="${j} ${MONTHS[m]}" title="${j} ${MONTHS[m]}"></button>`).join("");
+  const days=Object.keys(Y.dnotes).filter(x=>+x.slice(0,2)===m+1).length;
+  return`<div class="panel npanel"><div class="ph">Notes<small>${days?`${days} day${days>1?"s":""} with notes this month`:"A separate note for every day"}</small></div>${tabs}
+    <div class="nnav"><button type="button" class="ib" data-act="nday" data-m="${m}" data-d="-1"${d>1?"":" disabled"} aria-label="Previous day" title="Previous day">‹</button>
+    <div class="ndt">${dt.toLocaleDateString(undefined,{weekday:"short"})}, ${d} ${MONTHS[m]}<small>${rel||"&nbsp;"}</small></div>
+    <button type="button" class="ib" data-act="nday" data-m="${m}" data-d="1"${d<last?"":" disabled"} aria-label="Next day" title="Next day">›</button></div>
+    <textarea class="notes" data-f="dnote" data-k="${k}" placeholder="How did ${rel?rel.toLowerCase():d+" "+MS[m]} go? Wins, slips, thoughts…" aria-label="Notes for ${d} ${MONTHS[m]}">${esc(Y.dnotes[k]||"")}</textarea>
+    <div class="ndots">${dots}</div></div>`;
+}
 function viewMonth(m){
   const y=curY,Y=years[y],S=monthStats(y,m),W=wStats(y,m),n=now();
   const isCur=y===n.y&&m===n.m,daysLeft=isCur?S.n-n.d:(S.ref?0:S.n);
@@ -793,7 +827,7 @@ function viewMonth(m){
     <tr><td>Goal</td>${S.wk.map(w=>`<td>${w.g}</td>`).join("")}</tr>
     <tr><td>Weekly progress</td>${S.wk.map(w=>`<td><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="flex:1;min-width:30px"><i style="width:${f1(cl(w.p)*100)}%;background:${WC[w.b]}"></i></div><b style="font-size:10.5px">${pc(w.p)}</b></div></td>`).join("")}</tr></table></div></div>
     <div class="stack">${(cb=>cb?`<div class="panel"><div class="ph">By category<small>${MONTHS[m]} goal completed</small></div>${cb}</div>`:"")(catBars(Y,S.rows))}
-    <div class="panel"><div class="ph">Notes</div><textarea class="notes" data-f="note" data-m="${m}" placeholder="Wins, reflections, plans for ${MONTHS[m]}…">${esc(Y.notes[m]||"")}</textarea></div></div></div>`;
+    ${notesPanel(y,m)}</div></div>`;
 
   // ---- weekly habits ----
   const wmax=Math.max(1,...W.cols.map(c=>c.g));
@@ -1101,6 +1135,7 @@ let user=null,mode=SB_ON?"pending":"guest",synced=false,chan=null,saving=false,t
 
 let wEdit=false; // monthly dashboard: weekly habits edit mode
 let tday=null; // Today view: day-of-year being shown, null = today
+let nday=null,nmode="day"; // month page notes: the day picked with the arrows ({y,m,d}), and Day or Month notes
 let deleting=false; // account deletion in progress: hold back cloud saves
 /* ---------- thought of the day ----------
    quotes.json (built by scripts/build_quotes.py) is already in day order: one per calendar day, the same thought
@@ -1418,7 +1453,7 @@ function makeYear(y,mode,from){
     habits=STARTER.map(([name,g,k])=>({id:uid("h"),name,cat:ck[k]||"",goals:G(m=>g==="all"?dim(y,m):Math.min(g,dim(y,m)))}));weekly=STARTER_W.map(name=>({id:uid("w"),name,months:G(()=>1),goals:Array(WSLOTS).fill(1)}))}
   // a new year starts with last year's unfinished to-dos that had no expiry date; dated ones belong to their year
   const todos=mode==="copy"&&years[from]?(years[from].todos||[]).filter(t=>!t.done&&!t.due).map(t=>({...t,c:Date.now()})):[];
-  years[y]={v:1,year:y,carry,cats,habits,weekly,todos,checks:{},wchecks:{},notes:Array(12).fill(""),updatedAt:Date.now()};
+  years[y]={v:1,year:y,carry,cats,habits,weekly,todos,checks:{},wchecks:{},notes:Array(12).fill(""),dnotes:{},updatedAt:Date.now()};
   touch(y);view=y===n.y?(narrow()?"today":"m"+n.m):"planner";if(!habits.length)view="planner";render();
   toast(mode==="copy"?`${y} is ready — habits carried over from ${from}`:`${y} is ready`);
 }
@@ -1501,6 +1536,10 @@ document.addEventListener("click",e=>{
   if(b.tagName==="A")e.preventDefault();
   switch(act){
     case"tab":view=b.dataset.v;if(view==="today")tday=null;render();scrollTo(0,0);if(view[0]==="m")scrollToToday();break;
+    case"nday":case"ngo":case"nmode":{const m=+b.dataset.m,last=dim(curY,m);
+      if(act==="nmode")nmode=b.dataset.v;
+      else{const d=act==="ngo"?+b.dataset.day:noteDay(curY,m)+ +b.dataset.d;nday={y:curY,m,d:Math.max(1,Math.min(last,d))};nmode="day"}
+      const p=$(".npanel");if(p)p.outerHTML=notesPanel(curY,m);break}
     case"tday":{const ti=doy(n.y,n.m,n.d),j=Math.max(0,Math.min(ti,(tday??ti)+ +b.dataset.d));tday=j===ti?null:j;render();break}
     case"delacct":deleteAccount();break;
     case"yprev":setYear(curY-1);break;
@@ -1575,6 +1614,8 @@ document.addEventListener("input",e=>{
   else if(f==="cname"){const c=Y.cats.find(c=>c.id===t.dataset.c);if(c){c.name=t.value;touch();
     document.querySelectorAll(`select[data-f="hcat"] option[value="${c.id}"]`).forEach(o=>o.textContent=t.value||"Untitled")}}
   else if(f==="note"){Y.notes[+t.dataset.m]=t.value;touch()}
+  else if(f==="dnote"){const k=t.dataset.k;if(t.value.trim())Y.dnotes[k]=t.value;else delete Y.dnotes[k];touch();
+    $(`.ndot[data-day="${+k.slice(3)}"]`)?.classList.toggle("has",!!Y.dnotes[k])}
   else if(f==="ttext"){const x=Y.todos.find(x=>x.id===t.dataset.t);if(x){x.text=t.value.slice(0,120);touch()}}
 });
 /* add a to-do (To-do tab, the end of a month's page, Today) */

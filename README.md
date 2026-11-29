@@ -43,7 +43,7 @@ streaks, Google sign-in and real-time cloud sync. No framework, no build step.
 - **Categories and colours**: group daily habits (Health, Study, Work…) and give each group a colour; the tick grid is grouped by category and the charts use its colour
 - **Daily reminder**: a notification at the time you choose, only on days when some habits are still unticked. Signed in, it arrives even when the app is closed (Web Push)
 - **To-do list** for each year, every item with its own expiry date: grouped into Expired, Today, Tomorrow, Next 7 days, Later and Someday, with countdown chips and a bar showing how much time is left. Each month's page ends with that month's to-dos, and Today shows what's expired or due
-- **Notes** for each month: wins, reflections, plans
+- **Notes** on each month's page: a separate note for every day (step through with ‹ ›, or tap a day's dot), plus one note for the whole month
 - **Thought of the day**: a new quote every day under the month name and on Today, from thousands of lines by Marcus Aurelius, Seneca, Epictetus, the Dhammapada, Laozi, Confucius, La Rochefoucauld, Pascal, Nietzsche, Emerson, Thoreau and more, tagged Stoic, Mindfulness, Realisation, Motivating or Wisdom
 - **Sounds**: a soft click on every tap, a rising chime for ticking a habit and a flourish for finishing the day; switch them off with 🔊
 
@@ -121,7 +121,7 @@ flowchart LR
 public.habit_years
   user_id    uuid         → auth.users.id   (default auth.uid())
   year       int
-  data       jsonb        → { habits, cats, weekly, checks, wchecks, notes, carry, updatedAt }
+  data       jsonb        → { habits, cats, weekly, checks, wchecks, notes, dnotes, carry, updatedAt }
                             habits[i] = { id, name, cat, goals[12] }, cats[i] = { id, name, col }
   updated_at timestamptz
   primary key (user_id, year)

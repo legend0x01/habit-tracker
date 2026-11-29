@@ -9,3 +9,7 @@ node_modules/
 # server secrets for push reminders (VAPID private key, cron secret): never commit
 supabase/.local/
 supabase/.temp/
+
+# Windows / Google Drive folder junk
+desktop.ini
+__pycache__/
