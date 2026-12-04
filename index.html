@@ -1247,6 +1247,40 @@ function startGuest(){
   user=null;mode="guest";synced=false;dirty.clear();loadLocal();ready=true;view=defaultView();
   setStatus("local","Saved in this browser");renderAcct();render();setTimeout(checkRemind,1500);
 }
+/* guests get a private anonymous Supabase account, so their habits are backed up too.
+   Guests from before this existed are asked once; saying no keeps them browser-only (CLOUD_ASK = "no"). */
+const CLOUD_ASK=LS_KEY+":cloud-ask";
+const isAnon=u=>!!(u&&u.is_anonymous);
+async function goCloudGuest(asked){
+  try{localStorage.setItem(GUEST_OK,"1")}catch(_){} // if the cloud can't be reached, carry on as a browser-only guest
+  if(mode!=="guest")startGuest();
+  let captchaToken,error;
+  try{captchaToken=await within(captcha(),60000)}catch(e){error=e}
+  if(!error)({error}=await sb.auth.signInAnonymously(captchaToken?{options:{captchaToken}}:undefined)); // success arrives through onAuthStateChange → startCloud
+  if(error){console.warn("Guest cloud backup unavailable",error);
+    if(asked)toast("Cloud backup isn't available right now. Your habits are still saved in this browser.",5000)}
+}
+/* Cloudflare Turnstile: Supabase's CAPTCHA protection needs a token for anonymous sign-ins (not for Google sign-in).
+   Loaded only when config.js has turnstileSiteKey; it stays invisible unless Cloudflare wants a click. */
+const TS_KEY=String(CFG.turnstileSiteKey||"").trim();let tsLoad=null;
+function captcha(){
+  if(!TS_KEY)return Promise.resolve(undefined);
+  tsLoad=tsLoad||new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;
+    s.onload=ok;s.onerror=()=>{tsLoad=null;no(new Error("Turnstile didn't load"))};document.head.appendChild(s)});
+  return tsLoad.then(()=>new Promise((ok,no)=>{
+    let box=$("#captcha");if(!box){box=document.createElement("div");box.id="captcha";box.style.cssText="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999";document.body.appendChild(box)}
+    let id=null;const done=f=>v=>{f(v);setTimeout(()=>{try{turnstile.remove(id)}catch(e){}},0)};
+    id=turnstile.render(box,{sitekey:TS_KEY,appearance:"interaction-only",callback:done(ok),
+      "error-callback":done(()=>no(new Error("CAPTCHA failed"))),"timeout-callback":done(()=>no(new Error("CAPTCHA timed out")))});
+  }));
+}
+function askCloud(){
+  const m=$("#modal");m.classList.remove("hidden");
+  m.innerHTML=`<div class="mbox"><h3>Back up your habits?</h3>
+  <p>Right now your habits are saved only in this browser. If it's cleared, they're gone.</p>
+  <p>Back them up to a private guest account in the cloud: no sign-in needed, and only you can read it. Sign in with Google later to open it on your other devices.</p>
+  <div class="row"><span style="flex:1"></span><button class="btn" data-act="cloudno">Keep in this browser only</button><button class="btn pri" data-act="cloudyes">Back up</button></div></div>`;
+}
 function showAuth(){
   if(chan){sb.removeChannel(chan);chan=null}
   clearTimeout(timer);clearTimeout(retryT);clearTimeout(pullT);
@@ -1257,6 +1291,11 @@ function showAuth(){
 async function signIn(){
   if(!SB_ON){toast("Add your Supabase keys to config.js first");return}
   if(location.protocol==="file:"){toast("Google sign-in needs http(s) — run a local server (see README)");return}
+  if(mode==="cloud"&&isAnon(user)){ // guest account → Google: hand this guest's habits over the same way browser-only guest data moves in
+    clearTimeout(timer);while(saving)await sleep(100);if(dirty.size)await flush();
+    try{localStorage.setItem(LS_KEY,JSON.stringify({years}))}catch(e){}
+    await Promise.race([pushQ,sleep(3000)]);await within(pushOff(),5000).catch(()=>{}); // the guest account stops sending this device reminders
+  }
   const{error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
   if(error){console.warn(error);toast("Couldn't start Google sign-in")}
 }
@@ -1270,7 +1309,8 @@ async function signOut(){
 }
 function renderAcct(){
   const el=$("#acct");
-  if(mode==="cloud"&&user){const md=user.user_metadata||{},name=md.full_name||md.name||user.email||"Account",pic=md.avatar_url||md.picture;
+  if(mode==="cloud"&&isAnon(user))el.innerHTML=`<button class="btn sm ghost" data-act="backup" title="Guest account backed up to the cloud: backup and account">☁️ Guest</button><button class="btn sm pri" data-act="signin">Sign in</button>`;
+  else if(mode==="cloud"&&user){const md=user.user_metadata||{},name=md.full_name||md.name||user.email||"Account",pic=md.avatar_url||md.picture;
     el.innerHTML=`<button class="acctb" data-act="backup" title="${esc(user.email||"")}: backup and account">${pic?`<img src="${esc(pic)}" alt="" referrerpolicy="no-referrer">`:`<span class="av">${esc(name[0].toUpperCase())}</span>`}<span class="nm">${esc(name)}</span></button><button class="btn sm ghost" data-act="signout">Sign out</button>`}
   else if(mode==="guest"&&SB_ON)el.innerHTML=`<button class="btn sm pri" data-act="signin">Sign in</button>`;
   else el.innerHTML="";
@@ -1282,7 +1322,7 @@ function viewAuth(){
   <p>Sign in to keep your habits synced across all your devices.<br>Your data is private to your account.</p>
   <button class="btn gbtn" data-act="signin">${GLOGO}Continue with Google</button>
   <button class="btn" data-act="guest">Use without an account</button>
-  <p class="fine">Without an account, data stays in this browser only. Sign in later and it moves into your account.</p>
+  <p class="fine">Without an account, your data is backed up to a private guest account tied to this browser. Sign in later and it moves into your Google account.</p>
   <p class="fine"><a href="privacy.html" style="color:var(--mu)">Privacy</a> · <a href="terms.html" style="color:var(--mu)">Terms</a> · <a href="https://github.com/legend0x01/habit-tracker" style="color:var(--mu)">GitHub</a>${HAS_UPI?` · <a href="support.html" style="color:var(--mu)">☕ Support</a>`:""}</p></div>`;
 }
 
@@ -1548,7 +1588,9 @@ document.addEventListener("click",e=>{
     case"today":curY=n.y;tday=null;view=narrow()?"today":"m"+n.m;render();scrollToToday();break;
     case"signin":signIn();break;
     case"signout":signOut();break;
-    case"guest":try{localStorage.setItem(GUEST_OK,"1")}catch(_){}startGuest();break;
+    case"guest":goCloudGuest(false);break;
+    case"cloudyes":$("#modal").classList.add("hidden");goCloudGuest(true);break;
+    case"cloudno":try{localStorage.setItem(CLOUD_ASK,"no")}catch(_){}$("#modal").classList.add("hidden");toast("Kept in this browser only. Sign in any time to back up.",4000);break;
     case"newyear":makeYear(curY,b.dataset.mode,+b.dataset.from);break;
     case"addh":{if(Y.habits.length>=50){toast("Up to 50 daily habits");break}
       const h={id:uid("h"),name:"",goals:MS.map((_,m)=>curY===n.y&&m<n.m?0:dim(curY,m))};Y.habits.push(h);touch();render();
@@ -1683,7 +1725,7 @@ function openBackup(){
   <h3>Restore</h3><p>Paste a backup below (or choose a saved file). Years in the backup replace the same years here.</p>
   <textarea id="rs" placeholder='{"app":"habit-tracker-dark", ...}'></textarea><div class="row"><input type="file" id="rf" accept=".json,.txt,application/json,text/plain" style="font-size:11px;color:var(--mu)"><span style="flex:1"></span><button class="btn" data-act="closem">Close</button><button class="btn pri" data-act="importjson">Restore</button></div>
   ${mode==="cloud"&&user?`<hr><h3 style="color:var(--danger)">Delete account</h3>
-  <p>Permanently deletes your account (${esc(user.email||"this account")}) and every year of habit data stored in the cloud. This can't be undone. Copy the backup above first if you might want your data later.</p>
+  <p>Permanently deletes your account (${esc(user.email||(isAnon(user)?"guest account":"this account"))}) and every year of habit data stored in the cloud. This can't be undone. Copy the backup above first if you might want your data later.</p>
   <div class="row"><input id="delc" class="dinp" placeholder="Type DELETE to confirm" autocomplete="off" aria-label="Type DELETE to confirm"><button class="btn danger" id="delb" data-act="delacct" disabled>Delete my account</button></div>`:""}</div>`;
 }
 async function deleteAccount(){
@@ -1724,7 +1766,9 @@ else{
   // never await Supabase calls directly inside this callback (supabase-js deadlock) — defer them
   sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>{
     if(session&&session.user)startCloud(session.user);
-    else if(ev==="INITIAL_SESSION"){let g=null;try{g=localStorage.getItem(GUEST_OK)}catch(e){}g?startGuest():showAuth()}
+    else if(ev==="INITIAL_SESSION"){let g=null;try{g=localStorage.getItem(GUEST_OK)}catch(e){}
+      if(!g)showAuth();
+      else{let no=null;try{no=localStorage.getItem(CLOUD_ASK)}catch(e){}startGuest();if(no!=="no")askCloud()}} // guests from before cloud backup: ask once
     else if(ev==="SIGNED_OUT"&&mode==="cloud")showAuth();
   },0));
 }

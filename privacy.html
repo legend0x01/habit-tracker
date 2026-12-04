@@ -17,22 +17,22 @@ a{color:#1fb5e0}h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0
 <main>
 <a class="top" href="./"><img src="assets/logo-512.png" alt="">Habit Tracker</a>
 <h1>Privacy Policy</h1>
-<p class="muted">Last updated: 24 November 2026</p>
+<p class="muted">Last updated: 4 December 2026</p>
 
 <p>Habit Tracker is a free, open-source habit tracking app. This page explains what data it handles and why.</p>
 
 <h2>What we collect</h2>
 <p>If you sign in with Google, we receive your <b>name, email address and profile picture</b> from your Google account. We use them only to create your account, show who is signed in, and keep your data separate from other users.</p>
 <p>We store the habit data you enter (habits, categories, goals, check-ins and notes) so it can sync across your devices.</p>
-<p>If you use the app without signing in, your data stays in your browser's local storage and is never sent to us.</p>
-<p>Without an account, daily reminder settings (on or off, and the time) stay on the device where you set them, and the app creates reminder notifications in your browser.</p>
-<p>If you are signed in and turn the daily reminder on, we store, for that device, your browser's <b>push subscription</b> (an address and encryption keys your browser gives us for sending it notifications), the <b>reminder time</b> and the device's <b>time zone</b>, so the reminder can arrive even when the app is closed. At that time our server checks whether today's habits are ticked and, if some aren't, sends an encrypted notification through your browser's push service (Google, Mozilla, Microsoft or Apple, depending on the browser). The notification shows the names of up to three unticked habits; the push service can't read it. Turning the reminder off, signing out or deleting your account removes this data.</p>
+<p>If you use the app without signing in with Google, we create a <b>private guest account</b> for your browser. It has no name or email, and the same habit data is stored in it so it's backed up. Only that browser can open it, unless you later sign in with Google, which moves the data into your Google account.</p>
+<p>If you started as a guest before guest accounts existed, the app asks once before backing up. If you choose <b>Keep in this browser only</b>, your data stays in your browser's local storage and is never sent to us, and your reminder settings stay on that device.</p>
+<p>If you are signed in (including a guest account) and turn the daily reminder on, we store, for that device, your browser's <b>push subscription</b> (an address and encryption keys your browser gives us for sending it notifications), the <b>reminder time</b> and the device's <b>time zone</b>, so the reminder can arrive even when the app is closed. At that time our server checks whether today's habits are ticked and, if some aren't, sends an encrypted notification through your browser's push service (Google, Mozilla, Microsoft or Apple, depending on the browser). The notification shows the names of up to three unticked habits; the push service can't read it. Turning the reminder off, signing out or deleting your account removes this data.</p>
 
 <h2>Where it is stored</h2>
 <p>Account and habit data is stored with <a href="https://supabase.com" rel="noopener">Supabase</a>, our database and authentication provider. Database access rules ensure each user can only read and change their own data.</p>
 
 <h2>What we don't do</h2>
-<p>We don't sell your data, show ads, use tracking or analytics cookies, or share your data with anyone except the providers needed to run the app (Supabase and Google sign-in). We only request basic Google profile and email access.</p>
+<p>We don't sell your data, show ads, use tracking or analytics cookies, or share your data with anyone except the providers needed to run the app (Supabase, Google sign-in, and Cloudflare Turnstile, which checks that a new guest account is created by a person rather than a bot). We only request basic Google profile and email access.</p>
 
 <h2>Deleting your data</h2>
 <p>You can delete habits and years in the app at any time. To delete your account and all of its data, sign in, open <b>Backup</b> (or tap your name), and use <b>Delete my account</b>. It takes effect immediately and can't be undone. If you can't sign in any more, open an issue on the <a href="https://github.com/legend0x01/habit-tracker/issues">GitHub repository</a> and we will remove it.</p>
