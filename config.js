@@ -17,7 +17,7 @@ window.HABIT_CONFIG = {
 
   // Cloudflare Turnstile SITE key (public) for guest sign-ins. Its secret key goes only in Supabase → Authentication →
   // Attack Protection → CAPTCHA. Leave empty while CAPTCHA protection is off in Supabase.
-  turnstileSiteKey: "",
+  turnstileSiteKey: "0x4AAAAAAGf_SOIobfN7XLOs",
 
   // "Buy me a coffee" via UPI (support.html). Leave upiId empty to hide the button.
   // Accepts a plain UPI ID (name@bank) or the same ID base64-encoded (keeps it out of plain-text scrapers).
