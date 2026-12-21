@@ -1243,7 +1243,10 @@ async function pull(me,again){ // fetch the cloud copy and merge it with this br
   const{data,error}=await sb.from("habit_years").select("year,data").eq("user_id",me.id);
   if(user!==me)return;
   if(error){console.warn("Supabase load failed",error);
+    const authErr=error.status===401||error.code==="PGRST301"||/jwt|expired|invalid.*token/i.test(error.message||"");
+    if(!again&&authErr){try{await sb.auth.signOut({scope:"local"})}catch(e){}showAuth();toast("Your session expired — please sign in again",5000);return}
     if(!again&&Object.keys(years).length){ready=true;render()}
+    else if(!again&&!ready){const app=$("#app");if(app)app.innerHTML=`<div class="panel setup" style="max-width:460px;margin:40px auto;text-align:center"><h2 style="margin:0 0 8px">Can't reach the cloud right now</h2><p style="color:var(--mu);font-size:13px;margin:0 0 16px">Your saved habits are safe. Retrying automatically…</p><button class="btn pri" data-act="retrycloud">Retry now</button></div>`;const rb=document.querySelector('[data-act="retrycloud"]');if(rb)rb.onclick=()=>{clearTimeout(pullT);pull(me,again)}}
     setStatus("err","Can't reach the cloud — retrying…");pullT=setTimeout(()=>pull(me,again),8000);return}
   const remote={};for(const r of data||[])if(r&&r.data)remote[r.year]=r.data;
   let changed=false;for(const k in remote)if(absorb(k,remote[k]))changed=true;
@@ -1799,8 +1802,11 @@ view=defaultView();
 if(!SB_ON){startGuest();if(window.HABIT_CONFIG)console.info("Supabase not configured — running in local-only mode. See README.")}
 else{
   setStatus("load","Checking sign-in…");render();
+  // safety net: if auth never responds (e.g. stale token or stalled browser lock), never leave users stuck on the spinner
+  const bootT=setTimeout(()=>{if(mode==="pending"){console.warn("Auth check timed out — showing sign-in screen");showAuth()}},8000);
   // never await Supabase calls directly inside this callback (supabase-js deadlock) — defer them
   sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>{
+    clearTimeout(bootT);
     if(session&&session.user)startCloud(session.user);
     else if(ev==="INITIAL_SESSION"){let g=null;try{g=localStorage.getItem(GUEST_OK)}catch(e){}
       if(!g)showAuth();
