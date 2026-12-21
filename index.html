@@ -506,6 +506,41 @@ table.plan{border-collapse:separate;border-spacing:0;width:100%;min-width:max-co
 <main id="app"><div class="loading"><div class="spin"></div>Loading your tracker…</div></main>
 <div id="modal" class="modal hidden"></div>
 
+<script>/* self-healing recovery: if a stale Service Worker cache or missing script leaves the app stuck on the loading screen, clear SW + Cache Storage (preserving localStorage) and reload once */
+(function(){
+  var KEY="ht-autorecover";
+  window.__htBooted=false;
+  function clearAndReload(reason){
+    if(window.__htBooted)return;
+    try{
+      if(sessionStorage.getItem(KEY))return showFallback(reason);
+      sessionStorage.setItem(KEY,"1");
+    }catch(e){}
+    var jobs=[];
+    try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)
+      jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
+    try{if(window.caches&&caches.keys)
+      jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}))}catch(e){}
+    Promise.allSettled(jobs).finally(function(){location.reload()});
+  }
+  function showFallback(reason){
+    var app=document.getElementById("app");
+    if(!app||window.__htBooted)return;
+    app.innerHTML='<div class="panel setup" style="max-width:460px;margin:40px auto;text-align:center">'
+      +'<h2 style="margin:0 0 8px">Having trouble loading</h2>'
+      +'<p style="color:var(--mu);font-size:13px;margin:0 0 16px">Your saved habits are safe. A stale browser cache or blocked script stopped the app from starting'
+      +(reason?' ('+String(reason).replace(/[<>&]/g,"")+')':'')+'.</p>'
+      +'<button class="btn pri" id="htRetryBtn">Clear cache &amp; reload</button></div>';
+    var b=document.getElementById("htRetryBtn");
+    if(b)b.onclick=function(){try{sessionStorage.removeItem(KEY)}catch(e){}clearAndReload("")};
+  }
+  window.addEventListener("error",function(e){if(!window.__htBooted)clearAndReload(e&&e.message||"script error")});
+  setTimeout(function(){
+    if(window.__htBooted)return;
+    var app=document.getElementById("app");
+    if(app&&app.querySelector(".loading"))clearAndReload("timed out");
+  },10000);
+})();</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="merge.js"></script>
 <script src="sound.js"></script>
@@ -1157,7 +1192,7 @@ function paintThemeBtn(){const l=document.documentElement.dataset.theme==="light
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem("ht-theme",t)}catch(e){}
   $('meta[name=theme-color]').content=t==="light"?"#f2f5fa":"#08121f";paintThemeBtn()}
 paintThemeBtn();
-function paintSoundBtn(){const on=HTSound.on(),b=$("#soundBtn");b.textContent=on?"🔊":"🔇";b.title=on?"Turn sounds off":"Turn sounds on";b.setAttribute("aria-label",b.title)}
+function paintSoundBtn(){const on=typeof HTSound!=="undefined"&&HTSound.on(),b=$("#soundBtn");b.textContent=on?"🔊":"🔇";b.title=on?"Turn sounds off":"Turn sounds on";b.setAttribute("aria-label",b.title)}
 paintSoundBtn();
 function setStatus(kind,txt){const el=$("#status");el.style.setProperty("--dot",{cloud:"#22c55e",local:"#eab308",saving:"#1fb5e0",err:"#f0476a",load:"#8ea2bb"}[kind]);el.textContent=txt}
 function touch(y=curY){years[y].updatedAt=Date.now();saveLocal();dirty.add(y);
@@ -1759,6 +1794,7 @@ $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")e.currentTarge
 let lastDay=now().d;setInterval(()=>{const n=now();if(n.d!==lastDay){lastDay=n.d;if(ready&&!document.activeElement.matches("input,textarea,select"))render()}},60000);
 
 /* ================= boot ================= */
+window.__htBooted=true;try{sessionStorage.removeItem("ht-autorecover")}catch(e){}
 view=defaultView();
 if(!SB_ON){startGuest();if(window.HABIT_CONFIG)console.info("Supabase not configured — running in local-only mode. See README.")}
 else{
