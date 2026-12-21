@@ -1167,6 +1167,7 @@ const GUEST_OK=LS_KEY+":guest-ok";
 const HAS_UPI=(()=>{let v=String(CFG.upiId||"").trim();if(!v.includes("@"))try{v=atob(v)}catch(e){v=""}return/^[\w.\-]{2,256}@[a-zA-Z]{2,64}$/.test(v.trim())})();
 if(HAS_UPI)$("#support").classList.remove("hidden");
 let user=null,mode=SB_ON?"pending":"guest",synced=false,chan=null,saving=false,timer=null,retryT=null,pullT=null;const dirty=new Set();
+const sameUser=me=>!!(user&&me&&user.id===me.id); // compare by account ID: token refresh gives a new user object reference
 
 let wEdit=false; // monthly dashboard: weekly habits edit mode
 let tday=null; // Today view: day-of-year being shown, null = today
@@ -1220,9 +1221,9 @@ async function writeYear(y){
 async function flush(){
   if(saving||deleting||mode!=="cloud"||!synced)return;saving=true;clearTimeout(retryT);
   const me=user;let failed=null;
-  while(dirty.size&&user===me){const y=[...dirty][0];dirty.delete(y);
+  while(dirty.size&&sameUser(me)){const y=[...dirty][0];dirty.delete(y);
     try{await writeYear(y)}catch(e){dirty.add(y);failed=e;break}}
-  saving=false;if(user!==me)return;
+  saving=false;if(!sameUser(me))return;
   if(failed){console.warn("Supabase save failed",failed);setStatus("err","Couldn't save to cloud — kept in this browser, retrying");retryT=setTimeout(flush,10000)}
   else if(dirty.size)flush();else setStatus("cloud","Synced to your account");
 }
@@ -1231,7 +1232,7 @@ function subscribe(){ // live updates from your other devices/tabs
   if(mode!=="cloud")return;
   const me=user;
   chan=sb.channel("habit-years-"+me.id).on("postgres_changes",{event:"*",schema:"public",table:"habit_years",filter:"user_id=eq."+me.id},p=>{
-    const row=p.new;if(user!==me||!row||row.year==null||!row.data)return;
+    const row=p.new;if(!sameUser(me)||!row||row.year==null||!row.data)return;
     const y=+row.year;
     if(base[y]&&same(row.data,base[y]))return; // our own save coming back
     if(absorb(y,row.data))rerender(y);
@@ -1241,7 +1242,7 @@ function subscribe(){ // live updates from your other devices/tabs
 async function pull(me,again){ // fetch the cloud copy and merge it with this browser's copy
   clearTimeout(pullT);
   const{data,error}=await sb.from("habit_years").select("year,data").eq("user_id",me.id);
-  if(user!==me)return;
+  if(!sameUser(me))return;
   if(error){console.warn("Supabase load failed",error);
     const authErr=error.status===401||error.code==="PGRST301"||/jwt|expired|invalid.*token/i.test(error.message||"");
     if(!again&&authErr){try{await sb.auth.signOut({scope:"local"})}catch(e){}showAuth();toast("Your session expired — please sign in again",5000);return}
@@ -1255,7 +1256,7 @@ async function pull(me,again){ // fetch the cloud copy and merge it with this br
   if(again){if(changed)rerender(curY)}
   else{try{localStorage.removeItem(LS_KEY)}catch(e){} // guest data now belongs to the account
     synced=true;ready=true;if(!years[curY]||!view)view=defaultView();subscribe();render();setTimeout(checkRemind,1500);
-    setTimeout(()=>{if(user===me)pushSync(false)},2000)} // keeps the server's copy of this device's reminder time and time zone current
+    setTimeout(()=>{if(sameUser(me))pushSync(false)},2000)} // keeps the server's copy of this device's reminder time and time zone current
   setStatus("cloud","Synced to your account");
   if(dirty.size){setStatus("saving","Syncing…");flush()}
 }
@@ -1461,9 +1462,9 @@ async function pushSync1(resetSent){
     if(resetSent)row.last_sent=null; // a new time or a fresh switch-on can remind again today
     return sb.from("push_subscriptions").upsert(row,{onConflict:"endpoint"})};
   let{error}=await save(sub);
-  if(error&&error.code==="42501"&&user===me){ // this browser's endpoint still belongs to another account: get a new one
+  if(error&&error.code==="42501"&&sameUser(me)){ // this browser's endpoint still belongs to another account: get a new one
     await sub.unsubscribe();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});({error}=await save(sub))}
-  if(user!==me)return;
+  if(!sameUser(me))return;
   if(error)throw error;
   try{localStorage.setItem(PKEY,sub.endpoint)}catch(e){}
 }
@@ -1772,7 +1773,7 @@ async function deleteAccount(){
   deleting=true;clearTimeout(timer);btn.disabled=true;btn.textContent="Deleting…";
   while(saving)await sleep(100); // let an in-flight save finish so it can't recreate a row afterwards
   const{error}=await sb.rpc("delete_my_account");
-  if(user!==me){deleting=false;return}
+  if(!sameUser(me)){deleting=false;return}
   if(error){deleting=false;console.warn("Account deletion failed",error);
     const missing=error.code==="PGRST202"||/delete_my_account/.test(error.message||"");
     toast(missing?"Account deletion isn't set up on this server yet: run supabase/schema.sql again in Supabase. Nothing was deleted."
